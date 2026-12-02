@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { api } from "./api/client";
+import { AddAgentModal } from "./components/AddAgentModal";
 import { NewGroupModal } from "./components/NewGroupModal";
 import { NewTaskModal } from "./components/NewTaskModal";
 import { ProfileModal } from "./components/ProfileModal";
@@ -46,6 +47,7 @@ export const App: React.FC = () => {
   >(null);
   const [showNewGroup, setShowNewGroup] = useState(false);
   const [showNewTask, setShowNewTask] = useState(false);
+  const [showAddAgent, setShowAddAgent] = useState(false);
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
@@ -235,6 +237,7 @@ export const App: React.FC = () => {
           onSelectConversation={setSelectedHumanConvId}
           onSendMessage={handleSendMessage}
           onOpenNewGroup={() => setShowNewGroup(true)}
+          onOpenAddAgent={() => setShowAddAgent(true)}
           onOpenSessionModal={setSessionModalAgent}
           onOpenAgentProfile={(agent) => setProfileModalTarget({ kind: "agent", agent })}
           onOpenHumanProfile={() => setProfileModalTarget({ kind: "human" })}
@@ -263,6 +266,7 @@ export const App: React.FC = () => {
           liveRuns={Object.values(liveRuns)}
           onOpenSessionModal={setSessionModalAgent}
           onOpenAgentProfile={(agent) => setProfileModalTarget({ kind: "agent", agent })}
+          onOpenAddAgent={() => setShowAddAgent(true)}
           onOpenNewTask={() => setShowNewTask(true)}
           onOpenObserverThread={(convId) => {
             setSelectedObserverConvId(convId);
@@ -309,6 +313,18 @@ export const App: React.FC = () => {
             setConversations((prev) => [conv, ...prev]);
             setSelectedHumanConvId(conv.id);
             setActiveView("messages");
+          }}
+        />
+      )}
+
+      {showAddAgent && (
+        <AddAgentModal
+          adapters={adapters}
+          existingAgents={agents}
+          defaultWorkspace={defaultRepo}
+          onClose={() => setShowAddAgent(false)}
+          onCreated={() => {
+            void refreshAll();
           }}
         />
       )}

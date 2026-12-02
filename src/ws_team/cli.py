@@ -40,14 +40,42 @@ def _cmd_doctor(_args: argparse.Namespace) -> int:
     return 0
 
 
-def _cmd_setup_mcp(_args: argparse.Namespace) -> int:
-    agy = shutil.which("agy")
-    if not agy:
-        print("Antigravity CLI (`agy`) not found on PATH.", file=sys.stderr)
+def _cmd_setup_mcp(args: argparse.Namespace) -> int:
+    target = getattr(args, "harness", "antigravity") or "antigravity"
+    targets = ["antigravity", "gemini"] if target == "all" else [target]
+    rc = 0
+    registered_any = False
+
+    if "antigravity" in targets:
+        agy = shutil.which("agy")
+        if agy:
+            proc = subprocess.run(
+                [agy, "mcp", "add", "khoro", sys.executable, "--", "-m", "ws_team.mcp_server"],
+                check=False,
+            )
+            registered_any = True
+            rc = rc or int(proc.returncode)
+        elif target == "antigravity":
+            print("Antigravity CLI (`agy`) not found on PATH.", file=sys.stderr)
+            return 1
+
+    if "gemini" in targets:
+        gemini = shutil.which("gemini")
+        if gemini:
+            proc = subprocess.run(
+                [gemini, "mcp", "add", "khoro", sys.executable, "-m", "ws_team.mcp_server"],
+                check=False,
+            )
+            registered_any = True
+            rc = rc or int(proc.returncode)
+        elif target == "gemini":
+            print("Gemini CLI (`gemini`) not found on PATH.", file=sys.stderr)
+            return 1
+
+    if not registered_any:
+        print("No supported MCP CLI (`agy`, `gemini`) found on PATH.", file=sys.stderr)
         return 1
-    cmd = [agy, "mcp", "add", "khoro", sys.executable, "--", "-m", "ws_team.mcp_server"]
-    proc = subprocess.run(cmd, check=False)
-    return int(proc.returncode)
+    return rc
 
 
 def _cmd_agent(args: argparse.Namespace) -> int:
@@ -169,7 +197,13 @@ def build_parser() -> argparse.ArgumentParser:
     doc.set_defaults(func=_cmd_doctor)
 
     setup_mcp = sub.add_parser(
-        "setup-mcp", help="Register Khoro stdio MCP server in Google Antigravity CLI"
+        "setup-mcp", help="Register Khoro stdio MCP server in supported native CLIs (agy, gemini)"
+    )
+    setup_mcp.add_argument(
+        "--harness",
+        default="antigravity",
+        choices=["antigravity", "gemini", "all"],
+        help="Target CLI harness to register Khoro MCP with (default: antigravity)",
     )
     setup_mcp.set_defaults(func=_cmd_setup_mcp)
 

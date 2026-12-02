@@ -5,9 +5,13 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from ws_team.adapters import build_default_registry
 from ws_team.adapters.antigravity import AntigravityAdapter, parse_antigravity_stream_line
 from ws_team.adapters.base import TurnRequest
 from ws_team.adapters.claude_code import ClaudeCodeAdapter, parse_claude_stream_line
+from ws_team.adapters.codex import CodexAdapter, parse_codex_stream_line
+from ws_team.adapters.gemini_cli import GeminiCliAdapter, parse_gemini_stream_line
+from ws_team.adapters.opencode import OpenCodeAdapter, parse_opencode_stream_line
 from ws_team.config import Settings
 
 
@@ -271,3 +275,183 @@ def test_stream_json_progress_parsers_extract_tool_and_text_events() -> None:
     assert len(agy_tool) == 1
     assert agy_tool[0].kind == "tool"
     assert "git show --stat d4c9b27" in agy_tool[0].summary
+
+
+def test_codex_gemini_opencode_and_preset_adapters(tmp_path: Path) -> None:
+    cfg = _settings(tmp_path)
+    registry = build_default_registry(cfg)
+    kinds = set(registry.list_kinds())
+    assert {
+        "claude_code",
+        "antigravity",
+        "codex",
+        "gemini_cli",
+        "opencode",
+        "hermes",
+        "muse",
+        "kiro",
+        "droid",
+        "qwen_code",
+        "goose",
+        "vibe",
+        "cursor",
+        "copilot",
+        "amp",
+        "aider",
+    }.issubset(kinds)
+
+    # Codex exec + resume + NDJSON parsing
+    codex = CodexAdapter(cfg, binary="codex")
+    codex_req = TurnRequest(
+        agent_id="codex",
+        prompt="fix tests",
+        workspace_path=str(tmp_path),
+        session_mode="resume",
+        resume_session_id="thread-123",
+        permission_mode="auto",
+    )
+    codex_cmd = codex.build_command(codex_req)
+    assert "resume" in codex_cmd and "--json" in codex_cmd and "thread-123" in codex_cmd
+    assert "--full-auto" in codex_cmd
+    codex_events = parse_codex_stream_line(
+        json.dumps(
+            {
+                "type": "item.started",
+                "item": {"type": "command_execution", "command": "pytest -q"},
+            }
+        )
+    )
+    assert codex_events and "pytest -q" in codex_events[0].summary
+    codex_res = codex.parse_output(
+        request=codex_req,
+        exit_code=0,
+        stdout_text="\n".join(
+            [
+                json.dumps({"type": "thread.started", "thread_id": "thread-123"}),
+                json.dumps(
+                    {
+                        "type": "item.completed",
+                        "item": {"type": "agent_message", "text": "Tests green."},
+                    }
+                ),
+            ]
+        ),
+        stderr_text="",
+        duration_ms=80,
+    )
+    assert codex_res.ok is True
+    assert codex_res.session_id == "thread-123"
+    assert codex_res.response_text == "Tests green."
+
+    # Gemini CLI command + stream-json parsing
+    gemini = GeminiCliAdapter(cfg, binary="gemini")
+    gemini_req = TurnRequest(
+        agent_id="gemini",
+        prompt="review",
+        workspace_path=str(tmp_path),
+        session_mode="resume",
+        resume_session_id="gem-9",
+        permission_mode="plan",
+    )
+    gemini_cmd = gemini.build_command(gemini_req)
+    assert "-o" in gemini_cmd and "stream-json" in gemini_cmd
+    assert "--approval-mode" in gemini_cmd and "plan" in gemini_cmd
+    assert parse_gemini_stream_line(json.dumps({"type": "tool_use", "tool_name": "read_file"}))
+    gemini_res = gemini.parse_output(
+        request=gemini_req,
+        exit_code=0,
+        stdout_text="\n".join(
+            [
+                json.dumps({"type": "init", "session_id": "gem-9", "model": "gemini-2.5-pro"}),
+                json.dumps({"type": "message", "role": "assistant", "content": "Looks good."}),
+            ]
+        ),
+        stderr_text="",
+        duration_ms=50,
+    )
+    assert gemini_res.ok is True
+    assert gemini_res.session_id == "gem-9"
+    assert gemini_res.response_text == "Looks good."
+
+    # OpenCode command + JSON parsing
+    opencode = OpenCodeAdapter(cfg, binary="opencode")
+    oc_req = TurnRequest(
+        agent_id="opencode",
+        prompt="check",
+        workspace_path=str(tmp_path),
+        session_mode="resume",
+        resume_session_id="oc-42",
+        permission_mode="auto",
+    )
+    oc_cmd = opencode.build_command(oc_req)
+    assert "run" in oc_cmd and "--format" in oc_cmd and "--session" in oc_cmd and "--auto" in oc_cmd
+    assert parse_opencode_stream_line(json.dumps({"type": "tool_use", "part": {"tool": "bash"}}))
+    oc_res = opencode.parse_output(
+        request=oc_req,
+        exit_code=0,
+        stdout_text=json.dumps(
+            {"type": "text", "sessionID": "oc-42", "part": {"text": "Checked."}}
+        ),
+        stderr_text="",
+        duration_ms=40,
+    )
+    assert oc_res.ok is True
+    assert oc_res.session_id == "oc-42"
+    assert oc_res.response_text == "Checked."
+
+    # Preset CLI adapter (Hermes & Muse)
+    hermes = registry.get("hermes")
+    hermes_cmd = hermes.build_command(
+        TurnRequest(
+            agent_id="hermes",
+            prompt="hello",
+            workspace_path=str(tmp_path),
+            session_mode="resume",
+            resume_session_id="h-1",
+        )
+    )
+    assert "chat" in hermes_cmd and "--resume" in hermes_cmd and "-q" in hermes_cmd
+
+    muse = registry.get("muse")
+    muse_req = TurnRequest(
+        agent_id="muse",
+        prompt="build",
+        workspace_path=str(tmp_path),
+        session_mode="resume",
+        resume_session_id="01a23893-dd10-74e3-bbe4-d1d41d9f5a47",
+    )
+    muse_cmd = muse.build_command(muse_req)
+    assert "exec" in muse_cmd and "--json" in muse_cmd and "--session-id" in muse_cmd
+    muse_res = muse.parse_output(
+        request=muse_req,
+        exit_code=0,
+        stdout_text="\n".join(
+            [
+                json.dumps(
+                    {
+                        "stream": {
+                            "kind": "session",
+                            "id": "01a23893-dd10-74e3-bbe4-d1d41d9f5a47",
+                        },
+                        "payload_type": "run.lifecycle.started",
+                        "payload": {"kind": "run_started"},
+                    }
+                ),
+                json.dumps(
+                    {
+                        "stream": {
+                            "kind": "session",
+                            "id": "01a23893-dd10-74e3-bbe4-d1d41d9f5a47",
+                        },
+                        "payload_type": "run.terminal.completed",
+                        "payload": {"kind": "run_terminal", "text": "Build complete."},
+                    }
+                ),
+            ]
+        ),
+        stderr_text="",
+        duration_ms=45,
+    )
+    assert muse_res.ok is True
+    assert muse_res.session_id == "01a23893-dd10-74e3-bbe4-d1d41d9f5a47"
+    assert muse_res.response_text == "Build complete."

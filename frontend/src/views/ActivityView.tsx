@@ -22,6 +22,7 @@ interface ActivityViewProps {
   liveRuns: LiveRunSnapshot[];
   onOpenSessionModal: (agent: AgentRecord) => void;
   onOpenAgentProfile: (agent: AgentRecord) => void;
+  onOpenAddAgent: () => void;
   onOpenNewTask: () => void;
   onOpenObserverThread: (conversationId: string) => void;
   onRefreshAll: () => Promise<void>;
@@ -36,6 +37,7 @@ export const ActivityView: React.FC<ActivityViewProps> = ({
   liveRuns,
   onOpenSessionModal,
   onOpenAgentProfile,
+  onOpenAddAgent,
   onOpenNewTask,
   onOpenObserverThread,
   onRefreshAll,
@@ -43,8 +45,11 @@ export const ActivityView: React.FC<ActivityViewProps> = ({
   const [diffSummary, setDiffSummary] = useState<TaskDiffSummary | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [busyTaskId, setBusyTaskId] = useState<string | null>(null);
+  const [confirmRemoveAgentId, setConfirmRemoveAgentId] = useState<string | null>(null);
+  const [removingAgentId, setRemovingAgentId] = useState<string | null>(null);
 
   const runningCount = agents.filter((a) => a.status === "running").length;
+  const detectedHarnesses = adapters.filter((a) => a.available).length;
   const activeTasks = tasks.filter((t) => t.status !== "closed").length;
   const openReviews = reviews.filter(
     (r) => r.status === "pending" || r.status === "in_review"
@@ -104,6 +109,24 @@ export const ActivityView: React.FC<ActivityViewProps> = ({
     }
   };
 
+  const handleRemoveAgent = async (agent: AgentRecord) => {
+    if (confirmRemoveAgentId !== agent.id) {
+      setConfirmRemoveAgentId(agent.id);
+      return;
+    }
+    setActionError(null);
+    setRemovingAgentId(agent.id);
+    try {
+      await api.deleteAgent(agent.id);
+      setConfirmRemoveAgentId(null);
+      await onRefreshAll();
+    } catch (err: unknown) {
+      setActionError(err instanceof Error ? err.message : "Could not remove agent.");
+    } finally {
+      setRemovingAgentId(null);
+    }
+  };
+
   return (
     <main className="activity-view">
       {actionError && <div className="error-line">{actionError}</div>}
@@ -136,13 +159,26 @@ export const ActivityView: React.FC<ActivityViewProps> = ({
           <div>
             <h2 className="panel-title">Agents &amp; Native Session Bindings</h2>
             <div className="mono-label">
-              Uses real native CLI harnesses · never silently substitutes a new session on resume
-              failure
+              {detectedHarnesses} of {adapters.length} CLI harnesses detected · strict resume
+              continuity · plug in any installed coding CLI
             </div>
           </div>
+          <button type="button" className="btn btn-primary btn-sm" onClick={onOpenAddAgent}>
+            <PlusIcon />
+            <span>Add Agent</span>
+          </button>
         </div>
         <div className="table-wrap">
-          <table className="data-table">
+          {agents.length === 0 ? (
+            <div className="empty-state">
+              <p>
+                No agents configured yet. Click <strong>Add Agent</strong> to choose from{" "}
+                {adapters.length} supported CLI harnesses (Claude Code, Antigravity, Codex, Gemini
+                CLI, OpenCode, Hermes, Muse, Kiro, Droid, and more).
+              </p>
+            </div>
+          ) : (
+            <table className="data-table">
             <thead>
               <tr>
                 <th>#</th>
@@ -230,6 +266,21 @@ export const ActivityView: React.FC<ActivityViewProps> = ({
                         >
                           Bind Session
                         </button>
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-danger"
+                          disabled={agent.status === "running" || removingAgentId === agent.id}
+                          onClick={() => void handleRemoveAgent(agent)}
+                          onBlur={() => {
+                            if (confirmRemoveAgentId === agent.id) setConfirmRemoveAgentId(null);
+                          }}
+                        >
+                          {removingAgentId === agent.id
+                            ? "Removing…"
+                            : confirmRemoveAgentId === agent.id
+                            ? "Confirm remove"
+                            : "Remove"}
+                        </button>
                       </div>
                     </td>
                   </tr>
@@ -237,6 +288,7 @@ export const ActivityView: React.FC<ActivityViewProps> = ({
               })}
             </tbody>
           </table>
+          )}
         </div>
       </section>
 

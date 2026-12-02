@@ -56,6 +56,11 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
+  deleteAgent: (agentId: string) =>
+    request<{ ok: boolean; deleted_id: string }>(`/api/agents/${encodeURIComponent(agentId)}`, {
+      method: "DELETE",
+    }),
+
   getHumanProfile: () => request<HumanProfileRecord>("/api/profile"),
   updateHumanProfile: (payload: {
     display_name?: string;

@@ -24,6 +24,7 @@ from ws_team.models import (
     AgentRecord,
     AgentSendMessageRequest,
     AvatarSearchResult,
+    BatchCreateAgentsRequest,
     BindSessionRequest,
     ConversationRecord,
     CreateAgentRequest,
@@ -66,8 +67,14 @@ def create_app(
 ) -> FastAPI:
     cfg = settings or Settings()
     db = Database(cfg.db_path)
-    store = Store(db, cfg)
     registry = adapters or build_default_registry(cfg)
+    with db.connection() as conn:
+        row = conn.execute("SELECT COUNT(*) AS count FROM agents").fetchone()
+        db_has_agents = bool(row and row["count"] > 0)
+    seed_adapters = (
+        None if (db_has_agents or not registry.list_kinds()) else registry.health_report()
+    )
+    store = Store(db, cfg, seed_adapters=seed_adapters)
     events = EventHub()
     orchestrator = Orchestrator(store=store, adapters=registry, events=events, settings=cfg)
 
@@ -95,7 +102,15 @@ def create_app(
 
     @app.get("/api/adapters", response_model=list[AdapterHealth])
     def list_adapters() -> list[AdapterHealth]:
-        return registry.health_report()
+        report = registry.health_report()
+        report.sort(
+            key=lambda h: (
+                0 if h.available else 1,
+                0 if h.category == "native" else 1,
+                (h.display_name or h.adapter_kind).lower(),
+            )
+        )
+        return report
 
     @app.get("/api/events")
     async def stream_events() -> StreamingResponse:
@@ -131,6 +146,43 @@ def create_app(
         events.publish("agent.updated", agent.model_dump())
         events.publish("conversation.updated", dm.model_dump())
         return agent
+
+    @app.post("/api/agents/batch", response_model=list[AgentRecord], status_code=201)
+    def create_agents_batch(req: BatchCreateAgentsRequest) -> list[AgentRecord]:
+        created: list[AgentRecord] = []
+        for item in req.agents:
+            try:
+                registry.get(item.adapter_kind)
+            except KeyError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+            if store.get_agent(item.id):
+                raise HTTPException(status_code=409, detail=f"Agent '{item.id}' already exists.")
+        for item in req.agents:
+            agent = store.create_agent(item)
+            store.add_agent_to_channels(agent.id)
+            dm = store.create_conversation(
+                kind="dm",
+                title=agent.display_name,
+                visibility="human",
+                agent_ids=[agent.id],
+                include_human=True,
+            )
+            events.publish("agent.updated", agent.model_dump())
+            events.publish("conversation.updated", dm.model_dump())
+            created.append(agent)
+        return created
+
+    @app.delete("/api/agents/{agent_id}")
+    def delete_agent(agent_id: str) -> dict[str, object]:
+        try:
+            removed = store.delete_agent(agent_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        if not removed:
+            raise HTTPException(status_code=404, detail=f"Agent '{agent_id}' not found.")
+        events.publish("agent.updated", {"id": agent_id, "deleted": True})
+        events.publish("conversation.updated", {"deleted_agent_id": agent_id})
+        return {"ok": True, "deleted_id": agent_id}
 
     # ── Profiles & Safe Local Avatars ─────────────────────────────────────
 

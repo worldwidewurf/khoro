@@ -9,8 +9,10 @@ from pathlib import Path
 from ws_team.discovery import (
     discover_antigravity_sessions,
     discover_claude_sessions,
+    discover_codex_sessions,
     lookup_antigravity_session,
     lookup_claude_session,
+    lookup_codex_session,
 )
 
 
@@ -168,3 +170,43 @@ def test_discover_antigravity_sessions_reads_sqlite_readonly(tmp_path: Path) -> 
     assert looked_up_agy is not None
     assert looked_up_agy.workspace_path == "/home/user/projects/workspace/protected-repo"
     assert lookup_antigravity_session(tmp_path, "../escape") is None
+
+
+def test_discover_codex_sessions_reads_index_and_rollouts(tmp_path: Path) -> None:
+    (tmp_path / "session_index.jsonl").write_text(
+        json.dumps(
+            {
+                "id": "codex-sess-1",
+                "thread_name": "Refactor API routes",
+                "updated_at": "2026-12-02T12:00:00Z",
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    rollout_dir = tmp_path / "sessions" / "2026" / "12" / "02"
+    rollout_dir.mkdir(parents=True)
+    (rollout_dir / "rollout-1.jsonl").write_text(
+        json.dumps(
+            {
+                "type": "session_meta",
+                "payload": {
+                    "session_id": "codex-sess-1",
+                    "cwd": "/home/user/projects/demo-app",
+                },
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    found = discover_codex_sessions(tmp_path)
+    assert len(found) == 1
+    assert found[0].session_id == "codex-sess-1"
+    assert found[0].title == "Refactor API routes"
+    assert found[0].workspace_path == "/home/user/projects/demo-app"
+
+    looked = lookup_codex_session(tmp_path, "codex-sess-1")
+    assert looked is not None
+    assert looked.workspace_path == "/home/user/projects/demo-app"
+    assert lookup_codex_session(tmp_path, "../escape") is None

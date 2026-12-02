@@ -324,3 +324,191 @@ def _parse_first_workspace_uri(raw: str | None) -> str | None:
     if first.startswith("file://"):
         return unquote(urlparse(first).path)
     return first
+
+
+def discover_codex_sessions(
+    codex_home: Path,
+    limit: int = 50,
+    protected_patterns: tuple[str, ...] = (),
+) -> list[DiscoveredSession]:
+    """Read-only scan of ~/.codex/session_index.jsonl and ~/.codex/sessions/*/*/*/*.jsonl."""
+    index_path = codex_home / "session_index.jsonl"
+    titles_by_id: dict[str, tuple[str, str]] = {}
+    if index_path.is_file():
+        try:
+            with index_path.open("r", encoding="utf-8", errors="replace") as handle:
+                for line in handle:
+                    line = line.strip()
+                    if not line.startswith("{"):
+                        continue
+                    try:
+                        row = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+                    sid = row.get("id")
+                    if isinstance(sid, str) and sid.strip():
+                        titles_by_id[sid.strip()] = (
+                            str(row.get("thread_name") or "").strip(),
+                            str(row.get("updated_at") or "").strip(),
+                        )
+        except OSError:
+            pass
+
+    sessions_dir = codex_home / "sessions"
+    cwd_by_id: dict[str, tuple[str | None, float, int]] = {}
+    if sessions_dir.is_dir():
+        try:
+            files = sorted(
+                sessions_dir.rglob("*.jsonl"),
+                key=lambda p: p.stat().st_mtime,
+                reverse=True,
+            )
+            for path in files[: max(limit * 3, 120)]:
+                parsed = _peek_codex_rollout(path)
+                if parsed is None:
+                    continue
+                sid, cwd, mtime, size_bytes = parsed
+                if sid not in cwd_by_id:
+                    cwd_by_id[sid] = (cwd, mtime, size_bytes)
+        except OSError:
+            pass
+
+    all_ids = list(dict.fromkeys([*titles_by_id.keys(), *cwd_by_id.keys()]))
+    results: list[DiscoveredSession] = []
+    for sid in all_ids:
+        raw_title, updated_at = titles_by_id.get(sid, ("", ""))
+        cwd, mtime, size_bytes = cwd_by_id.get(sid, (None, 0.0, 0))
+        modified_iso = updated_at or (
+            datetime.fromtimestamp(mtime, tz=UTC).isoformat()
+            if mtime
+            else datetime.now(UTC).isoformat()
+        )
+        results.append(
+            DiscoveredSession(
+                adapter_kind="codex",
+                session_id=sid,
+                title=_clean_title(raw_title, f"Codex {sid[:8]}"),
+                workspace_path=cwd,
+                status="idle",
+                modified_at=modified_iso,
+                size_bytes=size_bytes or None,
+                protected_warning=_protected_warning(cwd, protected_patterns),
+            )
+        )
+    results.sort(key=lambda s: s.modified_at, reverse=True)
+    return results[:limit]
+
+
+def lookup_codex_session(
+    codex_home: Path,
+    session_id: str,
+    protected_patterns: tuple[str, ...] = (),
+) -> DiscoveredSession | None:
+    if not _is_safe_session_id(session_id):
+        return None
+    target = session_id.strip()
+    for item in discover_codex_sessions(
+        codex_home, limit=200, protected_patterns=protected_patterns
+    ):
+        if item.session_id == target:
+            return item
+    return None
+
+
+def _peek_codex_rollout(path: Path) -> tuple[str, str | None, float, int] | None:
+    try:
+        stat = path.stat()
+        with path.open("r", encoding="utf-8", errors="replace") as handle:
+            for idx, line in enumerate(handle):
+                if idx >= 10:
+                    break
+                line = line.strip()
+                if not line.startswith("{"):
+                    continue
+                try:
+                    data = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if data.get("type") == "session_meta" and isinstance(data.get("payload"), dict):
+                    payload = data["payload"]
+                    sid = payload.get("session_id") or payload.get("id")
+                    if isinstance(sid, str) and sid.strip():
+                        cwd = payload.get("cwd") if isinstance(payload.get("cwd"), str) else None
+                        return sid.strip(), cwd, stat.st_mtime, stat.st_size
+    except OSError:
+        return None
+    return None
+
+
+def discover_hermes_sessions(
+    hermes_home: Path,
+    limit: int = 50,
+    protected_patterns: tuple[str, ...] = (),
+) -> list[DiscoveredSession]:
+    """Best-effort read-only scan of ~/.hermes/state.db if present."""
+    db_path = hermes_home / "state.db"
+    if not db_path.is_file():
+        return []
+    uri = f"file:{db_path}?mode=ro"
+    sessions: list[DiscoveredSession] = []
+    try:
+        conn = sqlite3.connect(uri, uri=True, timeout=3.0)
+        conn.row_factory = sqlite3.Row
+        try:
+            tables = {
+                r[0]
+                for r in conn.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table'"
+                ).fetchall()
+            }
+            if "sessions" not in tables:
+                return []
+            cols = {r[1] for r in conn.execute("PRAGMA table_info(sessions)").fetchall()}
+            id_col = "id" if "id" in cols else ("session_id" if "session_id" in cols else None)
+            if not id_col:
+                return []
+            title_col = "title" if "title" in cols else None
+            cwd_col = "cwd" if "cwd" in cols else ("working_dir" if "working_dir" in cols else None)
+            ts_col = (
+                "updated_at"
+                if "updated_at" in cols
+                else ("created_at" if "created_at" in cols else None)
+            )
+            select_cols = [id_col]
+            if title_col:
+                select_cols.append(title_col)
+            if cwd_col:
+                select_cols.append(cwd_col)
+            if ts_col:
+                select_cols.append(ts_col)
+            order = f"ORDER BY {ts_col} DESC" if ts_col else ""
+            rows = conn.execute(
+                f"SELECT {', '.join(select_cols)} FROM sessions {order} LIMIT ?",
+                (limit,),
+            ).fetchall()
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        return []
+
+    for row in rows:
+        sid = str(row[id_col] or "").strip()
+        if not sid:
+            continue
+        title = _clean_title(
+            str(row[title_col]) if title_col and row[title_col] else None, f"Hermes {sid[:8]}"
+        )
+        cwd = str(row[cwd_col]) if cwd_col and row[cwd_col] else None
+        modified = str(row[ts_col]) if ts_col and row[ts_col] else datetime.now(UTC).isoformat()
+        sessions.append(
+            DiscoveredSession(
+                adapter_kind="hermes",
+                session_id=sid,
+                title=title,
+                workspace_path=cwd,
+                status="idle",
+                modified_at=modified,
+                protected_warning=_protected_warning(cwd, protected_patterns),
+            )
+        )
+    return sessions

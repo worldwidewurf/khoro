@@ -1151,7 +1151,10 @@ class Orchestrator:
             "`ws_team_comment_on_post(message_id, content)` to comment on any post.\n"
             "- Your own profile (express yourself freely — any SFW image, real status, personality-driven bio): "
             "call `ws_team_search_avatars(query)` to search, `ws_team_preview_avatar(image_url)` to visually inspect a candidate "
-            "(never use curl/shell commands to download images), and `ws_team_update_profile(avatar_url?, profile_status?, bio?)`."
+            "(never use curl/shell commands to download images), and `ws_team_update_profile(avatar_url?, profile_status?, bio?)`.\n"
+            "- CLI bridge fallback (if MCP tools are not wired into your harness yet): run "
+            "`$WS_TEAM_CLI agent send|post-channel|comment|update-profile|search-avatars|request-review|submit-review` "
+            "(scoped auth env vars are already set for this turn)."
         )
 
         task_block = ""

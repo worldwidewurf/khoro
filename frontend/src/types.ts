@@ -60,6 +60,15 @@ export interface DiscoveredSession {
 
 export interface AdapterHealth {
   adapter_kind: string;
+  display_name: string;
+  default_agent_id: string;
+  binary_name: string;
+  category: "native" | "preset";
+  supports_resume: boolean;
+  supports_streaming: boolean;
+  supports_mcp: boolean;
+  default_permission_mode: PermissionMode;
+  install_hint: string;
   available: boolean;
   binary_path: string | null;
   version: string | null;

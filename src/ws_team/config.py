@@ -31,6 +31,8 @@ class Settings(BaseSettings):
     antigravity_data_dir: Path = Field(
         default_factory=lambda: Path.home() / ".gemini" / "antigravity-cli"
     )
+    codex_home_dir: Path = Field(default_factory=lambda: Path.home() / ".codex")
+    hermes_home_dir: Path = Field(default_factory=lambda: Path.home() / ".hermes")
     protected_branches: tuple[str, ...] = (
         "main",
         "master",

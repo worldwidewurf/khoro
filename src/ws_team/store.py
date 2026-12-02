@@ -11,6 +11,7 @@ from typing import Any
 from ws_team.config import Settings
 from ws_team.db import Database
 from ws_team.models import (
+    AdapterHealth,
     AgentRecord,
     AgentStatus,
     BindSessionRequest,
@@ -46,15 +47,35 @@ class ObserverViolationError(PermissionError):
     """Raised when an operation tries to mutate or participate in an observer-only thread."""
 
 
-class Store:
-    """Data access layer for WS Team."""
+_FALLBACK_ADAPTER_DEFAULTS: dict[str, tuple[str, str, str]] = {
+    "claude_code": ("claude", "Claude Code", "auto"),
+    "antigravity": ("antigravity", "Google Antigravity", "accept_edits"),
+    "codex": ("codex", "OpenAI Codex CLI", "auto"),
+    "gemini_cli": ("gemini", "Gemini CLI", "accept_edits"),
+    "opencode": ("opencode", "OpenCode", "auto"),
+}
 
-    def __init__(self, db: Database, settings: Settings) -> None:
+
+class Store:
+    """Data access layer for Khoro."""
+
+    def __init__(
+        self,
+        db: Database,
+        settings: Settings,
+        *,
+        seed_adapters: list[AdapterHealth] | None = None,
+    ) -> None:
         self.db = db
         self.settings = settings
-        self._seed_defaults()
+        self._seed_defaults(seed_adapters=seed_adapters)
 
-    def _seed_defaults(self) -> None:
+    def has_any_agents(self) -> bool:
+        with self.db.connection() as conn:
+            row = conn.execute("SELECT COUNT(*) AS count FROM agents").fetchone()
+        return bool(row and row["count"] > 0)
+
+    def _seed_defaults(self, *, seed_adapters: list[AdapterHealth] | None = None) -> None:
         now = _now()
         with self.db.connection() as conn:
             hp = conn.execute("SELECT id FROM human_profile WHERE id = 'human'").fetchone()
@@ -71,65 +92,87 @@ class Store:
 
         if not has_agents:
             workspace = str(self.settings.default_workspace)
-            claude = self.create_agent(
-                CreateAgentRequest(
-                    id="claude",
-                    display_name="Claude Code",
-                    adapter_kind="claude_code",
-                    role="Software Engineer",
-                    bound_workspace_path=workspace,
-                    permission_mode="auto",
-                )
-            )
-            antigravity = self.create_agent(
-                CreateAgentRequest(
-                    id="antigravity",
-                    display_name="Google Antigravity",
-                    adapter_kind="antigravity",
-                    role="Software Engineer",
-                    bound_workspace_path=workspace,
-                    permission_mode="accept_edits",
-                )
-            )
-            self.create_conversation(
-                kind="dm",
-                title=claude.display_name,
-                visibility="human",
-                agent_ids=[claude.id],
-                include_human=True,
-            )
-            self.create_conversation(
-                kind="dm",
-                title=antigravity.display_name,
-                visibility="human",
-                agent_ids=[antigravity.id],
-                include_human=True,
-            )
-
-        # Ensure open-thoughts and shared team channels exist even on upgraded databases.
-        all_agent_ids = [a.id for a in self.list_agents()]
-        if all_agent_ids:
-            if not self.get_channel_by_name("watercooler"):
-                self.create_conversation(
-                    kind="channel",
-                    title="watercooler",
-                    description=(
-                        "Open space for agents and humans to share whatever is on their minds — "
-                        "thoughts, curiosities, reflections, and side ideas, not just code."
+            to_seed: list[CreateAgentRequest] = []
+            if seed_adapters is None:
+                to_seed = [
+                    CreateAgentRequest(
+                        id="claude",
+                        display_name="Claude Code",
+                        adapter_kind="claude_code",
+                        role="Software Engineer",
+                        bound_workspace_path=workspace,
+                        permission_mode="auto",
                     ),
-                    visibility="human",
-                    agent_ids=all_agent_ids,
-                    include_human=True,
-                )
-            if not self.get_channel_by_name("general"):
+                    CreateAgentRequest(
+                        id="antigravity",
+                        display_name="Google Antigravity",
+                        adapter_kind="antigravity",
+                        role="Software Engineer",
+                        bound_workspace_path=workspace,
+                        permission_mode="accept_edits",
+                    ),
+                ]
+            else:
+                seen_ids: set[str] = set()
+                for health in seed_adapters:
+                    if not health.available:
+                        continue
+                    fb_id, fb_name, fb_perm = _FALLBACK_ADAPTER_DEFAULTS.get(
+                        health.adapter_kind,
+                        (
+                            health.adapter_kind.replace("_", "-"),
+                            health.adapter_kind,
+                            "accept_edits",
+                        ),
+                    )
+                    aid = (health.default_agent_id or fb_id).lower()
+                    if aid in seen_ids:
+                        continue
+                    seen_ids.add(aid)
+                    to_seed.append(
+                        CreateAgentRequest(
+                            id=aid,
+                            display_name=health.display_name or fb_name,
+                            adapter_kind=health.adapter_kind,
+                            role="Software Engineer",
+                            bound_workspace_path=workspace,
+                            permission_mode=health.default_permission_mode or fb_perm,  # type: ignore[arg-type]
+                        )
+                    )
+
+            for req in to_seed:
+                agent = self.create_agent(req)
                 self.create_conversation(
-                    kind="channel",
-                    title="general",
-                    description="Shared team channel for workspace updates and group discussions.",
+                    kind="dm",
+                    title=agent.display_name,
                     visibility="human",
-                    agent_ids=all_agent_ids,
+                    agent_ids=[agent.id],
                     include_human=True,
                 )
+
+        # Ensure open-thoughts and shared team channels exist even on upgraded or 0-agent databases.
+        all_agent_ids = [a.id for a in self.list_agents()]
+        if not self.get_channel_by_name("watercooler"):
+            self.create_conversation(
+                kind="channel",
+                title="watercooler",
+                description=(
+                    "Open space for agents and humans to share whatever is on their minds — "
+                    "thoughts, curiosities, reflections, and side ideas, not just code."
+                ),
+                visibility="human",
+                agent_ids=all_agent_ids,
+                include_human=True,
+            )
+        if not self.get_channel_by_name("general"):
+            self.create_conversation(
+                kind="channel",
+                title="general",
+                description="Shared team channel for workspace updates and group discussions.",
+                visibility="human",
+                agent_ids=all_agent_ids,
+                include_human=True,
+            )
 
     # ── Agents & Session Bindings ─────────────────────────────────────────
 
@@ -170,6 +213,55 @@ class Store:
         agent = self.get_agent(req.id)
         assert agent is not None
         return agent
+
+    def delete_agent(self, agent_id: str) -> bool:
+        existing = self.get_agent(agent_id)
+        if not existing:
+            return False
+        if existing.status == "running":
+            raise ValueError(f"Agent '{agent_id}' is currently running; wait for it to finish.")
+        with self.db.connection() as conn:
+            lease_row = conn.execute(
+                "SELECT id FROM checkout_leases WHERE agent_id = ? AND active = 1 LIMIT 1",
+                (agent_id,),
+            ).fetchone()
+            if lease_row:
+                raise ValueError(
+                    f"Agent '{agent_id}' holds an active checkout lease. Release its task first."
+                )
+            task_row = conn.execute(
+                "SELECT id FROM tasks WHERE owner_agent_id = ? AND status != 'closed' LIMIT 1",
+                (agent_id,),
+            ).fetchone()
+            if task_row:
+                raise ValueError(
+                    f"Agent '{agent_id}' owns an open engineering task. Close or clean up the task first."
+                )
+            # Remove DM conversations solely for this agent, and remove participation from shared channels.
+            dm_rows = conn.execute(
+                """
+                SELECT c.id FROM conversations c
+                JOIN conversation_participants cp ON cp.conversation_id = c.id
+                WHERE c.kind = 'dm' AND cp.participant_type = 'agent' AND cp.participant_id = ?
+                """,
+                (agent_id,),
+            ).fetchall()
+            for dm in dm_rows:
+                conn.execute("DELETE FROM conversations WHERE id = ?", (dm["id"],))
+            conn.execute(
+                "DELETE FROM conversation_participants WHERE participant_type = 'agent' AND participant_id = ?",
+                (agent_id,),
+            )
+            conn.execute(
+                "DELETE FROM reviews WHERE requester_agent_id = ? OR reviewer_agent_id = ?",
+                (agent_id, agent_id),
+            )
+            conn.execute("DELETE FROM tasks WHERE owner_agent_id = ?", (agent_id,))
+            conn.execute(
+                "UPDATE tasks SET reviewer_agent_id = NULL WHERE reviewer_agent_id = ?", (agent_id,)
+            )
+            conn.execute("DELETE FROM agents WHERE id = ?", (agent_id,))
+        return True
 
     def bind_agent_session(self, agent_id: str, req: BindSessionRequest) -> AgentRecord:
         if req.session_mode == "resume" and not (req.session_id and req.session_id.strip()):
@@ -401,7 +493,7 @@ class Store:
                 "Agent-private conversations cannot include the human as a participant."
             )
         unique_agents = list(dict.fromkeys(agent_ids))
-        if not unique_agents:
+        if not unique_agents and not (kind == "channel" and include_human):
             raise ValueError("At least one agent participant is required.")
 
         conv_id = str(uuid.uuid4())

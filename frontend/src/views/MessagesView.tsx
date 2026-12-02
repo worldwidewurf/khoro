@@ -26,6 +26,7 @@ interface MessagesViewProps {
     parentMessageId?: string | null
   ) => Promise<void>;
   onOpenNewGroup: () => void;
+  onOpenAddAgent: () => void;
   onOpenSessionModal: (agent: AgentRecord) => void;
   onOpenAgentProfile: (agent: AgentRecord) => void;
   onOpenHumanProfile: () => void;
@@ -49,6 +50,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
   onSelectConversation,
   onSendMessage,
   onOpenNewGroup,
+  onOpenAddAgent,
   onOpenSessionModal,
   onOpenAgentProfile,
   onOpenHumanProfile,
@@ -190,44 +192,57 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
           <div className="rail-section">
             <div className="rail-section-head">
               <span className="mono-label">Direct Messages</span>
+              <button type="button" className="btn btn-sm" onClick={onOpenAddAgent}>
+                <PlusIcon />
+                <span>Agent</span>
+              </button>
             </div>
             <div className="rail-list">
-              {dms.map((conv) => {
-                const targetAgentId = conv.participants.find(
-                  (p) => p.participant_type === "agent"
-                )?.participant_id;
-                const agent = targetAgentId ? agentById.get(targetAgentId) : undefined;
-                return (
-                  <button
-                    key={conv.id}
-                    type="button"
-                    className={`rail-item rail-dm-item ${
-                      selected?.id === conv.id ? "is-selected" : ""
-                    }`}
-                    onClick={() => onSelectConversation(conv.id)}
-                  >
-                    <Avatar
-                      name={agent?.display_name ?? conv.title}
-                      avatarUrl={agent?.avatar_url}
-                      status={agent?.status ?? "idle"}
-                      size={32}
-                    />
-                    <div className="rail-dm-text">
-                      <div className="rail-item-top">
-                        <span className="rail-item-title">
-                          {agent?.display_name ?? conv.title}
-                        </span>
-                        <span className="rail-dm-time">{formatShortTime(conv.last_message_at)}</span>
+              {dms.length === 0 ? (
+                <div style={{ padding: "12px 16px" }} className="muted-cell">
+                  No agents added yet. Click <strong>+ Agent</strong> to connect any installed CLI
+                  harness.
+                </div>
+              ) : (
+                dms.map((conv) => {
+                  const targetAgentId = conv.participants.find(
+                    (p) => p.participant_type === "agent"
+                  )?.participant_id;
+                  const agent = targetAgentId ? agentById.get(targetAgentId) : undefined;
+                  return (
+                    <button
+                      key={conv.id}
+                      type="button"
+                      className={`rail-item rail-dm-item ${
+                        selected?.id === conv.id ? "is-selected" : ""
+                      }`}
+                      onClick={() => onSelectConversation(conv.id)}
+                    >
+                      <Avatar
+                        name={agent?.display_name ?? conv.title}
+                        avatarUrl={agent?.avatar_url}
+                        status={agent?.status ?? "idle"}
+                        size={32}
+                      />
+                      <div className="rail-dm-text">
+                        <div className="rail-item-top">
+                          <span className="rail-item-title">
+                            {agent?.display_name ?? conv.title}
+                          </span>
+                          <span className="rail-dm-time">
+                            {formatShortTime(conv.last_message_at)}
+                          </span>
+                        </div>
+                        <div className="rail-item-preview">
+                          {agent?.profile_status
+                            ? agent.profile_status
+                            : conv.last_message_preview || agent?.role || "Ready"}
+                        </div>
                       </div>
-                      <div className="rail-item-preview">
-                        {agent?.profile_status
-                          ? agent.profile_status
-                          : conv.last_message_preview || agent?.role || "Ready"}
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
+                    </button>
+                  );
+                })
+              )}
             </div>
           </div>
         </div>
@@ -563,7 +578,14 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                                               [msg.id]: e.target.value,
                                             }))
                                           }
-                                          placeholder="Write a comment (mention @claude or @antigravity to bring another agent in)"
+                                          placeholder={
+                                            participantAgents.length > 0
+                                              ? `Write a comment (mention ${participantAgents
+                                                  .slice(0, 3)
+                                                  .map((a) => `@${a.id}`)
+                                                  .join(", ")} to target an agent)`
+                                              : "Write a comment…"
+                                          }
                                         />
                                         <button
                                           type="submit"
@@ -634,7 +656,12 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                   onKeyDown={handleKeyDown}
                   placeholder={
                     selected.kind === "channel"
-                      ? `Post to #${selected.title} (mention @claude or @antigravity to target one agent)`
+                      ? participantAgents.length > 0
+                        ? `Post to #${selected.title} (mention ${participantAgents
+                            .slice(0, 3)
+                            .map((a) => `@${a.id}`)
+                            .join(", ")} to target one agent)`
+                        : `Post to #${selected.title}…`
                       : `Message ${selected.title}…`
                   }
                 />

@@ -173,9 +173,21 @@ class ClaudeCodeAdapter:
 
     def check_health(self) -> AdapterHealth:
         binary = self._resolve_binary()
+        base_meta = {
+            "adapter_kind": self.kind,
+            "display_name": "Claude Code",
+            "default_agent_id": "claude",
+            "binary_name": "claude",
+            "category": "native",
+            "supports_resume": True,
+            "supports_streaming": True,
+            "supports_mcp": True,
+            "default_permission_mode": "auto",
+            "install_hint": "npm i -g @anthropic-ai/claude-code",
+        }
         if not binary:
             return AdapterHealth(
-                adapter_kind=self.kind,
+                **base_meta,
                 available=False,
                 detail="Native `claude` binary not found in PATH or ~/.local/bin.",
             )
@@ -193,17 +205,17 @@ class ClaudeCodeAdapter:
                 else ""
             )
             return AdapterHealth(
-                adapter_kind=self.kind,
+                **base_meta,
                 available=proc.returncode == 0,
                 binary_path=binary,
-                version=version or None,
+                version=(version or None) if proc.returncode == 0 else None,
                 detail="Native Claude Code CLI ready."
                 if proc.returncode == 0
-                else proc.stderr.strip(),
+                else (proc.stderr or proc.stdout).strip(),
             )
         except OSError as exc:
             return AdapterHealth(
-                adapter_kind=self.kind,
+                **base_meta,
                 available=False,
                 binary_path=binary,
                 detail=str(exc),

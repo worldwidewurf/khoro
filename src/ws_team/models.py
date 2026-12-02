@@ -84,6 +84,10 @@ class CreateAgentRequest(BaseModel):
     permission_mode: PermissionMode = "accept_edits"
 
 
+class BatchCreateAgentsRequest(BaseModel):
+    agents: list[CreateAgentRequest] = Field(min_length=1, max_length=20)
+
+
 class BindSessionRequest(BaseModel):
     session_mode: SessionMode
     session_id: str | None = None
@@ -108,6 +112,15 @@ class DiscoveredSession(BaseModel):
 
 class AdapterHealth(BaseModel):
     adapter_kind: str
+    display_name: str = ""
+    default_agent_id: str = ""
+    binary_name: str = ""
+    category: Literal["native", "preset"] = "native"
+    supports_resume: bool = True
+    supports_streaming: bool = True
+    supports_mcp: bool = True
+    default_permission_mode: PermissionMode = "accept_edits"
+    install_hint: str = ""
     available: bool
     binary_path: str | None = None
     version: str | None = None

@@ -547,3 +547,129 @@ async def test_live_run_progress_tracks_stream_events_and_clears_on_finish(tmp_p
     gate.set()
     await _wait_for_idle(orch)
     assert orch.list_live_runs() == []
+
+
+def test_dynamic_agent_seeding_create_and_delete_api(tmp_path: Path) -> None:
+    from fastapi.testclient import TestClient
+
+    from ws_team.app import create_app
+
+    cfg = Settings(
+        db_path=tmp_path / "dynamic.db",
+        worktree_root=tmp_path / "wt",
+        default_workspace=tmp_path,
+        frontend_dist_dir=tmp_path / "no-dist",
+    )
+
+    class ConfigurableAdapter(FakeAdapter):
+        def __init__(self, kind: str, available: bool, display_name: str, default_id: str):
+            super().__init__(kind, self._noop)
+            self._available = available
+            self._display_name = display_name
+            self._default_id = default_id
+
+        @staticmethod
+        async def _noop(req: TurnRequest) -> TurnResult:
+            return TurnResult(ok=True, session_id="s-1", response_text="OK")
+
+        def check_health(self) -> AdapterHealth:
+            return AdapterHealth(
+                adapter_kind=self.kind,
+                display_name=self._display_name,
+                default_agent_id=self._default_id,
+                binary_name=self._default_id,
+                available=self._available,
+                detail="ok" if self._available else "missing",
+            )
+
+    registry = AdapterRegistry()
+    registry.register(ConfigurableAdapter("codex", True, "OpenAI Codex CLI", "codex"))
+    registry.register(ConfigurableAdapter("hermes", False, "Hermes Agent", "hermes"))
+    app = create_app(settings=cfg, adapters=registry)
+
+    with TestClient(app) as client:
+        # Fresh DB auto-seeds only available adapters (codex, not missing hermes).
+        agents = client.get("/api/agents").json()
+        assert [a["id"] for a in agents] == ["codex"]
+
+        # Adapters endpoint returns available harnesses first.
+        adapters = client.get("/api/adapters").json()
+        assert adapters[0]["adapter_kind"] == "codex"
+        assert adapters[0]["available"] is True
+
+        # User can add a second bot on the same CLI or any registered harness.
+        created = client.post(
+            "/api/agents",
+            json={
+                "id": "codex-2",
+                "display_name": "Codex Reviewer",
+                "adapter_kind": "codex",
+                "role": "Code Reviewer",
+                "permission_mode": "plan",
+            },
+        )
+        assert created.status_code == 201, created.text
+        assert {a["id"] for a in client.get("/api/agents").json()} == {"codex", "codex-2"}
+
+        # User can cleanly remove an idle agent and its DM.
+        deleted = client.delete("/api/agents/codex-2")
+        assert deleted.status_code == 200, deleted.text
+        assert [a["id"] for a in client.get("/api/agents").json()] == ["codex"]
+
+
+def test_fresh_db_with_zero_installed_adapters_starts_cleanly(tmp_path: Path) -> None:
+    from fastapi.testclient import TestClient
+
+    from ws_team.app import create_app
+
+    cfg = Settings(
+        db_path=tmp_path / "zero-cli.db",
+        worktree_root=tmp_path / "wt",
+        default_workspace=tmp_path,
+        frontend_dist_dir=tmp_path / "no-dist",
+    )
+
+    class MissingAdapter(FakeAdapter):
+        def __init__(self, kind: str):
+            super().__init__(kind, self._noop)
+
+        @staticmethod
+        async def _noop(req: TurnRequest) -> TurnResult:
+            return TurnResult(ok=True, session_id="s-0", response_text="OK")
+
+        def check_health(self) -> AdapterHealth:
+            return AdapterHealth(
+                adapter_kind=self.kind,
+                display_name="Hermes Agent",
+                default_agent_id="hermes",
+                binary_name="hermes",
+                available=False,
+                detail="missing",
+            )
+
+    registry = AdapterRegistry()
+    registry.register(MissingAdapter("hermes"))
+    app = create_app(settings=cfg, adapters=registry)
+
+    with TestClient(app) as client:
+        # Boots cleanly with zero agents while keeping #watercooler and #general channels.
+        assert client.get("/api/agents").json() == []
+        channels = [c["title"] for c in client.get("/api/conversations").json()]
+        assert "watercooler" in channels and "general" in channels
+
+        # Adding an agent later joins both channels and opens its DM.
+        created = client.post(
+            "/api/agents",
+            json={
+                "id": "hermes",
+                "display_name": "Hermes",
+                "adapter_kind": "hermes",
+                "role": "Software Engineer",
+                "permission_mode": "accept_edits",
+            },
+        )
+        assert created.status_code == 201, created.text
+        convs = client.get("/api/conversations").json()
+        assert any(c["kind"] == "dm" for c in convs)
+        watercooler = next(c for c in convs if c["title"] == "watercooler")
+        assert any(p["participant_id"] == "hermes" for p in watercooler["participants"])

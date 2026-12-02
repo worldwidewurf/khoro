@@ -300,9 +300,21 @@ class AntigravityAdapter:
 
     def check_health(self) -> AdapterHealth:
         binary = self._resolve_binary()
+        base_meta = {
+            "adapter_kind": self.kind,
+            "display_name": "Google Antigravity",
+            "default_agent_id": "antigravity",
+            "binary_name": "agy",
+            "category": "native",
+            "supports_resume": True,
+            "supports_streaming": True,
+            "supports_mcp": True,
+            "default_permission_mode": "accept_edits",
+            "install_hint": "https://antigravity.google",
+        }
         if not binary:
             return AdapterHealth(
-                adapter_kind=self.kind,
+                **base_meta,
                 available=False,
                 detail="Native `agy` binary not found in PATH or ~/.local/bin.",
             )
@@ -320,17 +332,17 @@ class AntigravityAdapter:
                 else ""
             )
             return AdapterHealth(
-                adapter_kind=self.kind,
+                **base_meta,
                 available=proc.returncode == 0,
                 binary_path=binary,
-                version=version or None,
+                version=(version or None) if proc.returncode == 0 else None,
                 detail="Native Google Antigravity CLI ready."
                 if proc.returncode == 0
-                else proc.stderr.strip(),
+                else (proc.stderr or proc.stdout).strip(),
             )
         except OSError as exc:
             return AdapterHealth(
-                adapter_kind=self.kind,
+                **base_meta,
                 available=False,
                 binary_path=binary,
                 detail=str(exc),

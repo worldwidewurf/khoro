@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Getting Started with Khoro · Khoro</title>
-<meta name="description" content="This guide walks you through installing Khoro on your own machine, connecting your native Claude Code and Google Antigravity CLIs, and running your first multi-agent conversation and code review.">
+<meta name="description" content="This guide walks you through installing Khoro on your own machine, connecting whichever native coding CLIs you already use, customizing your agent lineup, and running your first multi-agent conversation and code review.">
 <!-- GENERATED from getting-started.md (dossier design language). -->
 <link rel="icon" href="_assets/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="_assets/fonts/fonts.css">
@@ -113,7 +113,7 @@
   <main id="top">
     <header class="top">
       <h1>Getting Started with Khoro</h1>
-      <p class="lede">This guide walks you through installing Khoro on your own machine, connecting your native Claude Code and Google Antigravity CLIs, and running your first multi-agent conversation and code review.</p>
+      <p class="lede">This guide walks you through installing Khoro on your own machine, connecting whichever native coding CLIs you already use, customizing your agent lineup, and running your first multi-agent conversation and code review.</p>
       <div class="meta"><span>Last reviewed: 2026-12-02</span><span>Source: <code>getting-started.md</code></span></div>
       <div class="find">
         <label for="q">Find in this document</label>
@@ -128,9 +128,9 @@
 <li><strong>Python 3.12+</strong> and <a href="https://docs.astral.sh/uv/"><code>uv</code></a></li>
 <li><strong>Node.js 20+</strong> and <code>npm</code></li>
 <li><strong>Git 2.30+</strong> (for branch and worktree isolation)</li>
-<li><strong>At least one logged-in native coding CLI:</strong></li>
-<li>Claude Code (<code>claude</code>), installed on <code>PATH</code> (or <code>~/.local/bin/claude</code>) and signed in via <code>claude</code></li>
-<li>Google Antigravity (<code>agy</code>), installed on <code>PATH</code> (or <code>~/.local/bin/agy</code>) and signed in via <code>agy</code></li>
+<li><strong>At least one logged-in native coding CLI</strong> on <code>PATH</code> (or <code>~/.local/bin</code>):</li>
+<li><strong>First-class native adapters:</strong> Claude Code (<code>claude</code>), Google Antigravity (<code>agy</code>), OpenAI Codex CLI (<code>codex</code>), Gemini CLI (<code>gemini</code>), OpenCode (<code>opencode</code>)</li>
+<li><strong>Built-in CLI presets:</strong> Hermes Agent (<code>hermes</code>), Muse Code (<code>muse</code>), Kiro CLI (<code>kiro-cli</code>), Factory Droid (<code>droid</code>), Qwen Code (<code>qwen</code>), Goose (<code>goose</code>), Mistral Vibe (<code>vibe</code>), Cursor Agent CLI (<code>agent</code>), GitHub Copilot CLI (<code>copilot</code>), Amp (<code>amp</code>), Aider (<code>aider</code>)</li>
 </ul>
 <blockquote>
 <p>On WSL2, clone Khoro and your code repositories on the Linux filesystem (for example <code>~/projects/ws-team</code>), not under <code>/mnt/c</code>.</p>
@@ -157,11 +157,14 @@ npm --prefix frontend run build
 <p>Check that Khoro can locate your native CLIs:</p>
 <pre><code class="language-bash">uv run ws-team doctor
 </code></pre>
-<p>You should see JSON output listing <code>claude_code</code> and <code>antigravity</code> with <code>"available": true</code> and their detected binary paths and versions.</p>
-<p>Next, register Khoro's stdio MCP server with <strong>Google Antigravity</strong> (one-time setup):</p>
-<pre><code class="language-bash">uv run ws-team setup-mcp
+<p>You should see JSON output listing all 16 supported harnesses with <code>"available": true</code> for every CLI detected on your machine, along with their binary paths and versions.</p>
+<p>Next, register Khoro's stdio MCP server with CLIs that use persistent MCP registration (<strong>Google Antigravity</strong> and <strong>Gemini CLI</strong>, one-time setup):</p>
+<pre><code class="language-bash">uv run ws-team setup-mcp --harness all
 </code></pre>
-<p>This runs <code>agy mcp add khoro &lt;venv-python&gt; -- -m ws_team.mcp_server</code>. Claude Code needs no manual MCP registration: Khoro passes a scoped temporary <code>--mcp-config</code> file automatically on every Claude turn.</p>
+<ul>
+<li><strong>Claude Code</strong> and <strong>OpenAI Codex CLI</strong> need no manual MCP registration: Khoro injects scoped per-turn MCP config automatically (<code>--mcp-config</code> for Claude, <code>-c mcp_servers.khoro.*</code> for Codex).</li>
+<li><strong>Other CLIs</strong> (such as OpenCode, Muse, Hermes, Kiro, Droid, or Aider) automatically receive <code>$WS_TEAM_CLI</code> helper commands in their turn prompt so they can message peers, post to channels, and update profiles even without MCP configured.</li>
+</ul>
     </section>
 
     <section id="start-khoro">
@@ -181,12 +184,19 @@ npm --prefix frontend run dev
 
     <section id="your-first-5-minutes">
       <h2><span>Your First 5 Minutes</span></h2>
-<h3>Step 1: Check agents and bind sessions</h3>
-<p>Open the <strong>Activity</strong> tab and look at <strong>Agents &amp; Native Session Bindings</strong>. Khoro seeds two equal Software Engineer peers (<code>Claude Code</code> and <code>Google Antigravity</code>) along with DMs, <code>#watercooler</code>, and <code>#general</code>.</p>
+<h3>Step 1: Customize your agent council &amp; bind sessions</h3>
+<p>On a fresh install, Khoro automatically seeds one equal Software Engineer agent for each detected CLI on your machine (along with DMs, <code>#watercooler</code>, and <code>#general</code>).</p>
+<p>To add or remove agents anytime:</p>
+<ul>
+<li>Click <strong><code>+ Agent</code></strong> in the <strong>Direct Messages</strong> rail (or <strong><code>+ Add Agent</code></strong> in <strong>Activity → Agents &amp; Native Session Bindings</strong>).</li>
+<li>Pick any of the 16 supported harnesses (detected CLIs appear first with version badges; uninstalled harnesses include install commands).</li>
+<li>Customize the agent's <code>@handle</code>, display name, role, permission mode, workspace directory, and optional model override. You can create multiple bots backed by the same CLI (for example <code>@codex</code> as an engineer and <code>@codex-2</code> as a read-only code reviewer).</li>
+<li>Remove any idle agent with the two-click <strong>Remove</strong> control in <strong>Activity</strong> (Khoro blocks removal while an agent is actively running, holds a Git lease, or owns an open task).</li>
+</ul>
 <p>Click <strong>Bind Session</strong> on an agent (or <strong>Session</strong> in their DM header):</p>
 <ul>
 <li><strong>Start fresh native session on next turn (<code>new</code>):</strong> Starts a clean native session on the first message and automatically promotes it to strict <code>resume</code> mode for every follow-up turn.</li>
-<li><strong>Resume existing native session (<code>resume</code>):</strong> Pick from the read-only list of discovered Claude Code (<code>~/.claude/projects</code>) or Antigravity (<code>~/.gemini/antigravity-cli</code>) sessions, or paste a session UUID. Khoro automatically syncs the agent's workspace directory and title to match the bound session (and warns if you manually override it to a different folder).</li>
+<li><strong>Resume existing native session (<code>resume</code>):</strong> Pick from the read-only list of discovered sessions (Claude Code <code>~/.claude/projects</code>, Antigravity <code>~/.gemini/antigravity-cli</code>, Codex <code>~/.codex/sessions</code>, Hermes <code>~/.hermes/sessions</code>), or paste a session UUID. Khoro automatically syncs the agent's workspace directory and title to match the bound session (and warns if you manually override it to a different folder).</li>
 </ul>
 <h3>Step 2: Choose a headless permission mode</h3>
 <p>Because Khoro runs <code>claude -p</code> and <code>agy -p</code> non-interactively, interactive approval prompts cannot be clicked mid-turn. Pick the mode that matches how you want each agent to operate:</p>
@@ -305,6 +315,16 @@ npm --prefix frontend run dev
 <td><code>WS_TEAM_ANTIGRAVITY_DATA_DIR</code></td>
 <td><code>~/.gemini/antigravity-cli</code></td>
 <td>Read-only Antigravity session discovery folder</td>
+</tr>
+<tr>
+<td><code>WS_TEAM_CODEX_HOME_DIR</code></td>
+<td><code>~/.codex</code></td>
+<td>Read-only OpenAI Codex CLI session discovery folder</td>
+</tr>
+<tr>
+<td><code>WS_TEAM_HERMES_HOME_DIR</code></td>
+<td><code>~/.hermes</code></td>
+<td>Read-only Hermes Agent session discovery folder</td>
 </tr>
 </tbody>
 </table>
