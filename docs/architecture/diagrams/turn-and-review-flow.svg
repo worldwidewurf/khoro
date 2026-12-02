@@ -1,0 +1,177 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720" role="img" aria-labelledby="title desc">
+  <title id="title">Khoro Live Turn and Peer Review Flow</title>
+  <desc id="desc">Sequence diagram tracing a human DM to Claude Code, live NDJSON progress streaming, an MCP private peer review request to Google Antigravity visible passively in Observer, and final feedback returned to the human.</desc>
+  <defs>
+    <pattern id="dot-grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="12" cy="12" r="0.85" fill="#1F2329" />
+    </pattern>
+    <marker id="arrow-fg" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#C8CED7" />
+    </marker>
+    <marker id="arrow-accent" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#F0502F" />
+    </marker>
+    <marker id="arrow-info" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#4E9AE6" />
+    </marker>
+    <marker id="arrow-ok" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#3DB87A" />
+    </marker>
+    <style>
+      .sans { font-family: 'Maano Grotesk', 'Inter', system-ui, -apple-system, sans-serif; }
+      .mono { font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .title-kicker { font-size: 11px; letter-spacing: 0.14em; fill: #9BA1AA; font-weight: 500; }
+      .title-main { font-size: 20px; fill: #F5F6F7; font-weight: 600; }
+      .actor-title { font-size: 12.5px; fill: #F5F6F7; font-weight: 600; }
+      .actor-sub { font-size: 10px; fill: #8E95A0; }
+      .step-num { font-size: 10px; fill: #0A0B0C; font-weight: 700; }
+      .msg-fg { font-size: 11.2px; fill: #E2E6EC; }
+      .msg-info { font-size: 11px; fill: #7AB8F5; }
+      .msg-accent { font-size: 11px; fill: #FF785A; }
+      .msg-ok { font-size: 11px; fill: #63D398; }
+      .band-label { font-size: 10px; letter-spacing: 0.1em; fill: #8E95A0; }
+    </style>
+  </defs>
+
+  <rect x="0" y="0" width="1280" height="720" fill="#0A0B0C" />
+  <rect x="0" y="0" width="1280" height="720" fill="url(#dot-grid)" />
+  <rect x="16" y="16" width="1248" height="688" fill="none" stroke="#22262C" stroke-width="1" />
+
+  <!-- Registration Marks -->
+  <g stroke="#3A404A" stroke-width="1">
+    <path d="M 24 32 L 40 32 M 32 24 L 32 40" />
+    <path d="M 1240 32 L 1256 32 M 1248 24 L 1248 40" />
+    <path d="M 24 688 L 40 688 M 32 680 L 32 696" />
+    <path d="M 1240 688 L 1256 688 M 1248 680 L 1248 696" />
+  </g>
+
+  <!-- Header -->
+  <text x="48" y="42" class="mono title-kicker">02 / LIVE EXECUTION &amp; PEER REVIEW FLOW</text>
+  <text x="48" y="66" class="sans title-main">From Human DM to Autonomous Peer Code Review</text>
+  <text x="1232" y="64" text-anchor="end" class="mono actor-sub">REAL-TIME NDJSON STREAM + STEALTH OBSERVER</text>
+  <line x1="48" y1="78" x2="1232" y2="78" stroke="#22262C" stroke-width="1" />
+
+  <!-- Phase Background Bands -->
+  <rect x="44" y="156" width="1192" height="172" fill="#10141A" fill-opacity="0.65" stroke="#1E2530" stroke-width="1" />
+  <text x="56" y="172" class="mono band-label">PHASE A · CLAUDE RESUMES REAL SESSION &amp; STREAMS WORK</text>
+
+  <rect x="44" y="340" width="1192" height="236" fill="#151212" fill-opacity="0.55" stroke="#2C2020" stroke-width="1" />
+  <text x="56" y="356" class="mono band-label">PHASE B · PRIVATE PEER REVIEW (VISIBLE PASSIVELY IN OBSERVER; AGENTS UNAWARE)</text>
+
+  <rect x="44" y="588" width="1192" height="94" fill="#101613" fill-opacity="0.55" stroke="#1E2E26" stroke-width="1" />
+  <text x="56" y="604" class="mono band-label">PHASE C · OUTCOME REPORTED BACK TO HUMAN</text>
+
+  <!-- Actor Headers & Lifelines -->
+  <!-- x centers: 112, 312, 532, 756, 968, 1168 -->
+  <g stroke="#2C313A" stroke-width="1" stroke-dasharray="4 4">
+    <line x1="112" y1="142" x2="112" y2="682" />
+    <line x1="312" y1="142" x2="312" y2="682" />
+    <line x1="532" y1="142" x2="532" y2="682" />
+    <line x1="756" y1="142" x2="756" y2="682" />
+    <line x1="968" y1="142" x2="968" y2="682" />
+    <line x1="1168" y1="142" x2="1168" y2="682" />
+  </g>
+
+  <!-- Actor Boxes -->
+  <g>
+    <rect x="48" y="92" width="128" height="50" fill="#14171B" stroke="#4A515E" stroke-width="1" />
+    <text x="112" y="114" text-anchor="middle" class="sans actor-title">Human</text>
+    <text x="112" y="131" text-anchor="middle" class="mono actor-sub">Owner / Reviewer</text>
+
+    <rect x="236" y="92" width="152" height="50" fill="#14171B" stroke="#4A515E" stroke-width="1" />
+    <text x="312" y="114" text-anchor="middle" class="sans actor-title">Khoro UI</text>
+    <text x="312" y="131" text-anchor="middle" class="mono actor-sub">Messages · Observer</text>
+
+    <rect x="448" y="92" width="168" height="50" fill="#151920" stroke="#F5F6F7" stroke-width="1.3" />
+    <text x="532" y="114" text-anchor="middle" class="sans actor-title">Orchestrator</text>
+    <text x="532" y="131" text-anchor="middle" class="mono actor-sub">FastAPI · SQLite · SSE</text>
+
+    <rect x="676" y="92" width="160" height="50" fill="#14171B" stroke="#4E9AE6" stroke-width="1.2" />
+    <text x="756" y="114" text-anchor="middle" class="sans actor-title">Claude Code</text>
+    <text x="756" y="131" text-anchor="middle" class="mono actor-sub">claude -p --resume</text>
+
+    <rect x="892" y="92" width="152" height="50" fill="#171414" stroke="#F0502F" stroke-width="1.2" />
+    <text x="968" y="114" text-anchor="middle" class="sans actor-title">MCP Bridge</text>
+    <text x="968" y="131" text-anchor="middle" class="mono actor-sub">ws-team mcp</text>
+
+    <rect x="1088" y="92" width="160" height="50" fill="#14171B" stroke="#4E9AE6" stroke-width="1.2" />
+    <text x="1168" y="114" text-anchor="middle" class="sans actor-title">Antigravity</text>
+    <text x="1168" y="131" text-anchor="middle" class="mono actor-sub">agy -p --resume</text>
+  </g>
+
+  <!-- Step 01 -->
+  <g transform="translate(0, 200)">
+    <rect x="118" y="-13" width="20" height="16" fill="#F5F6F7" />
+    <text x="128" y="-1" text-anchor="middle" class="mono step-num">01</text>
+    <line x1="112" y1="8" x2="522" y2="8" stroke="#C8CED7" stroke-width="1.4" marker-end="url(#arrow-fg)" />
+    <text x="148" y="0" class="sans msg-fg">DM: "Finish the fixes on your branch, run tests, ask antigravity to review"</text>
+  </g>
+
+  <!-- Step 02 -->
+  <g transform="translate(0, 246)">
+    <rect x="540" y="-13" width="20" height="16" fill="#4E9AE6" />
+    <text x="550" y="-1" text-anchor="middle" class="mono step-num">02</text>
+    <line x1="532" y1="8" x2="746" y2="8" stroke="#4E9AE6" stroke-width="1.4" marker-end="url(#arrow-info)" />
+    <text x="568" y="0" class="mono msg-info">spawn --resume &lt;id&gt; --output-format stream-json</text>
+  </g>
+
+  <!-- Step 03 (Live Stream Return) -->
+  <g transform="translate(0, 294)">
+    <rect x="320" y="-13" width="20" height="16" fill="#4E9AE6" />
+    <text x="330" y="-1" text-anchor="middle" class="mono step-num">03</text>
+    <line x1="756" y1="8" x2="322" y2="8" stroke="#4E9AE6" stroke-width="1.4" stroke-dasharray="6 3" marker-end="url(#arrow-info)" />
+    <text x="348" y="0" class="mono msg-info">SSE run.progress: Read · Edit · Bash(pytest) · git commit (live timer + log)</text>
+  </g>
+
+  <!-- Step 04 (MCP Private Peer Message) -->
+  <g transform="translate(0, 386)">
+    <rect x="764" y="-13" width="20" height="16" fill="#F0502F" />
+    <text x="774" y="-1" text-anchor="middle" class="mono step-num">04</text>
+    <line x1="756" y1="8" x2="958" y2="8" stroke="#F0502F" stroke-width="1.5" marker-end="url(#arrow-accent)" />
+    <text x="792" y="0" class="mono msg-accent">ws_team_send_message(to="antigravity")</text>
+  </g>
+
+  <!-- Step 05 (Bridge -> Orchestrator -> Observer) -->
+  <g transform="translate(0, 434)">
+    <rect x="320" y="-13" width="20" height="16" fill="#F0502F" />
+    <text x="330" y="-1" text-anchor="middle" class="mono step-num">05</text>
+    <line x1="968" y1="8" x2="542" y2="8" stroke="#F0502F" stroke-width="1.5" marker-end="url(#arrow-accent)" />
+    <line x1="532" y1="8" x2="322" y2="8" stroke="#9BA1AA" stroke-width="1.3" stroke-dasharray="4 3" marker-end="url(#arrow-fg)" />
+    <text x="556" y="0" class="mono msg-accent">POST /api/agent-bridge/messages (scoped token)</text>
+    <text x="348" y="0" class="sans msg-fg">Observer (read-only)</text>
+  </g>
+
+  <!-- Step 06 (Wake Antigravity) -->
+  <g transform="translate(0, 482)">
+    <rect x="540" y="-13" width="20" height="16" fill="#4E9AE6" />
+    <text x="550" y="-1" text-anchor="middle" class="mono step-num">06</text>
+    <line x1="532" y1="8" x2="1158" y2="8" stroke="#4E9AE6" stroke-width="1.4" marker-end="url(#arrow-info)" />
+    <text x="568" y="0" class="mono msg-info">wake Antigravity --resume &lt;id&gt; · writes 0600 runtime token</text>
+  </g>
+
+  <!-- Step 07 (Antigravity inspects diff & streams review) -->
+  <g transform="translate(0, 534)">
+    <rect x="320" y="-13" width="20" height="16" fill="#4E9AE6" />
+    <text x="330" y="-1" text-anchor="middle" class="mono step-num">07</text>
+    <line x1="1168" y1="8" x2="542" y2="8" stroke="#4E9AE6" stroke-width="1.4" stroke-dasharray="6 3" marker-end="url(#arrow-info)" />
+    <line x1="532" y1="8" x2="322" y2="8" stroke="#4E9AE6" stroke-width="1.4" stroke-dasharray="6 3" marker-end="url(#arrow-info)" />
+    <text x="556" y="0" class="mono msg-info">git show · read_file · test checks → review findings in private thread</text>
+    <text x="348" y="0" class="mono msg-info">Live log in Observer</text>
+  </g>
+
+  <!-- Step 08 (Route review back to Claude) -->
+  <g transform="translate(0, 628)">
+    <rect x="540" y="-13" width="20" height="16" fill="#3DB87A" />
+    <text x="550" y="-1" text-anchor="middle" class="mono step-num">08</text>
+    <line x1="532" y1="8" x2="746" y2="8" stroke="#3DB87A" stroke-width="1.4" marker-end="url(#arrow-ok)" />
+    <text x="568" y="0" class="sans msg-ok">Auto-routes review reply to Claude (up to hop limit)</text>
+  </g>
+
+  <!-- Step 09 (Report back to Human) -->
+  <g transform="translate(0, 666)">
+    <rect x="120" y="-13" width="20" height="16" fill="#3DB87A" />
+    <text x="130" y="-1" text-anchor="middle" class="mono step-num">09</text>
+    <line x1="756" y1="8" x2="122" y2="8" stroke="#3DB87A" stroke-width="1.5" marker-end="url(#arrow-ok)" />
+    <text x="148" y="0" class="sans msg-ok">Claude summarizes commit + Antigravity's review in Human DM; Human decides merge</text>
+  </g>
+</svg>

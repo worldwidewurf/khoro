@@ -1,0 +1,21 @@
+/* Maano type: self-hosted variable fonts with Tshivenda letters (ṱ ḓ ṋ ḽ ṅ).
+   Licences: public/fonts/OFL-*.txt (SIL Open Font License 1.1). */
+
+@font-face {
+  font-family: "Maano Grotesk";
+  src: url("/fonts/MaanoGrotesk-VF.woff2") format("woff2-variations"),
+    url("/fonts/MaanoGrotesk-VF.woff2") format("woff2");
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("/fonts/IBMPlexMono-VF.woff2") format("woff2-variations"),
+    url("/fonts/IBMPlexMono-VF.woff2") format("woff2");
+  font-weight: 100 700;
+  font-style: normal;
+  font-display: swap;
+}
